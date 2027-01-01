@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Phishing & URL Analyzer</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>AI Phishing &amp; URL Analyzer</h1>
+            <p>Real-time lexical heuristic scoring + Gemini AI threat explanation</p>
+        </header>
+
+        <div class="card">
+            <div class="tabs">
+                <button class="tab active" onclick="setType('url', this)">Analyze URL</button>
+                <button class="tab" onclick="setType('email', this)">Analyze Email / Text</button>
+            </div>
+
+            <textarea id="inputContent" rows="4" placeholder="Paste a suspicious URL (e.g. http://verify-bank-login.xyz/auth)..."></textarea>
+            <button id="analyzeBtn" onclick="runAnalysis()">Analyze Threat</button>
+        </div>
+
+        <div id="resultCard" class="card hidden">
+            <div class="score-row">
+                <div>
+                    <span class="label">Risk Score</span>
+                    <div id="riskScore" class="score">0/100</div>
+                </div>
+                <span id="riskBadge" class="badge">SAFE</span>
+            </div>
+
+            <div class="section">
+                <h3>Detected Indicators</h3>
+                <ul id="flagsList"></ul>
+            </div>
+
+            <div class="section">
+                <h3>Gemini AI Analyst Explanation</h3>
+                <pre id="aiExplanation" class="ai-box"></pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentType = "url";
+
+        function setType(type, btn) {
+            currentType = type;
+            document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+            btn.classList.add("active");
+            document.getElementById("inputContent").placeholder =
+                type === "url"
+                    ? "Paste a suspicious URL (e.g. http://verify-bank-login.xyz/auth)..."
+                    : "Paste a suspicious email or SMS message here...";
+        }
+
+        async function runAnalysis() {
+            const content = document.getElementById("inputContent").value.trim();
+            const btn = document.getElementById("analyzeBtn");
+            if (!content) return alert("Please enter a URL or text first!");
+
+            btn.disabled = true;
+            btn.innerText = "Analyzing...";
+
+            try {
+                const res = await fetch("/api/analyze", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ content, type: currentType })
+                });
+                const data = await res.json();
+
+                document.getElementById("resultCard").classList.remove("hidden");
+                document.getElementById("riskScore").innerText = `${data.score}/100`;
+
+                const badge = document.getElementById("riskBadge");
+                badge.innerText = data.level;
+                badge.className = "badge " + (
+                    data.level === "HIGH RISK" ? "high" :
+                    data.level === "SUSPICIOUS" ? "medium" : "safe"
+                );
+
+                const flagsList = document.getElementById("flagsList");
+                flagsList.innerHTML = data.flags.length
+                    ? data.flags.map(f => `<li>${f}</li>`).join("")
+                    : "<li>No heuristic red flags detected.</li>";
+
+                document.getElementById("aiExplanation").innerText = data.ai_explanation;
+            } catch (err) {
+                alert("Error analyzing input: " + err);
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "Analyze Threat";
+            }
+        }
+    </script>
+</body>
+</html>
